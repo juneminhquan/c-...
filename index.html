@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cờ Tướng Kỳ Diệu: Rừng Xanh vs Sa Mạc</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --forest-bg: #dcfce7;
+            --desert-bg: #fef3c7;
+            --river-bg: #bae6fd;
+            --castle-bg: #f3f4f6;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f0fdf4;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .game-container {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(9, 50px);
+            grid-template-rows: repeat(10, 50px);
+            gap: 0;
+            border: 4px solid #5d4037;
+            background: #fff;
+            position: relative;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+
+        @media (max-width: 600px) {
+            .board {
+                grid-template-columns: repeat(9, 38px);
+                grid-template-rows: repeat(10, 38px);
+            }
+        }
+
+        .cell {
+            width: 100%;
+            height: 100%;
+            border: 0.5px solid rgba(0,0,0,0.1);
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .cell.forest { background-color: var(--forest-bg); }
+        .cell.desert { background-color: var(--desert-bg); }
+        .cell.river { background-color: var(--river-bg); border-top: 2px solid #3b82f6; border-bottom: 2px solid #3b82f6; }
+
+        .cell.castle-forest { background-color: #bbf7d0; border: 2px dashed #16a34a; }
+        .cell.castle-desert { background-color: #fde68a; border: 2px dashed #d97706; }
+
+        .piece {
+            width: 85%;
+            height: 85%;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            z-index: 10;
+            user-select: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            position: relative;
+            transition: transform 0.2s;
+        }
+
+        .piece.side-forest {
+            background: linear-gradient(135deg, #4ade80, #16a34a);
+            color: white;
+            border: 3px solid #064e3b;
+        }
+
+        .piece.side-desert {
+            background: linear-gradient(135deg, #fbbf24, #d97706);
+            color: white;
+            border: 3px solid #78350f;
+        }
+
+        .piece-icon { font-size: 1.4rem; line-height: 1; }
+        .piece-name { font-size: 0.55rem; text-transform: uppercase; margin-top: -2px; }
+
+        .selected { outline: 4px solid #3b82f6; animation: pulse 1s infinite; }
+        .valid-move::after {
+            content: '';
+            width: 12px;
+            height: 12px;
+            background: rgba(59, 130, 246, 0.5);
+            border-radius: 50%;
+        }
+
+        .in-check {
+            animation: shake 0.5s infinite;
+            background: radial-gradient(circle, #f87171, #dc2626) !important;
+            border-color: #fff !important;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-3px); }
+            75% { transform: translateX(3px); }
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        .status-panel {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            min-width: 250px;
+        }
+
+        .turn-indicator {
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .turn-forest { background: #dcfce7; color: #16a34a; }
+        .turn-desert { background: #fef3c7; color: #d97706; }
+
+        .win-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            color: white;
+            text-align: center;
+        }
+
+        .log {
+            height: 150px;
+            overflow-y: auto;
+            font-size: 0.85rem;
+            border: 1px solid #eee;
+            padding: 5px;
+            margin-top: 10px;
+        }
+
+        /* Robot thinking indicator */
+        .thinking {
+            display: none;
+            font-style: italic;
+            color: #666;
+            font-size: 0.8rem;
+        }
+    </style>
+</head>
+<body>
+
+    <h1 class="text-3xl font-bold text-green-800 mb-4 text-center">🌳 Hội Thao Vương Quốc Kỳ Diệu 🌵</h1>
+    
+    <div id="winOverlay" class="win-overlay">
+        <h2 id="winText" class="text-5xl font-bold mb-4"></h2>
+        <p class="text-xl mb-6">Bạn đã trở thành người bảo vệ Vương Quốc!</p>
+        <button onclick="resetGame()" class="bg-yellow-500 text-black px-8 py-3 rounded-full font-bold text-xl hover:bg-yellow-400">Chơi Lại Nào!</button>
+    </div>
+
+    <div class="game-container">
+        <div id="board" class="board"></div>
+
+        <div class="status-panel">
+            <div class="mb-4">
+                <label class="flex items-center cursor-pointer">
+                    <div class="relative">
+                        <input type="checkbox" id="aiToggle" class="sr-only" onchange="toggleAI()">
+                        <div class="block bg-gray-300 w-14 h-8 rounded-full"></div>
+                        <div class="dot absolute left-1 top-1 bg-white w-6 h-6 rounded-full transition"></div>
+                    </div>
+                    <div class="ml-3 text-gray-700 font-medium">Đấu với Robot 🤖</div>
+                </label>
+                <style>
+                    input:checked ~ .dot { transform: translateX(100%); background-color: #4ade80; }
+                    input:checked ~ .block { background-color: #16a34a; }
+                </style>
+            </div>
+
+            <div id="turnDisplay" class="turn-indicator turn-forest">Lượt của: PHE RỪNG XANH 🦁</div>
+            <div id="thinking" class="thinking text-center mb-2">Robot đang suy nghĩ... 💭</div>
+            
+            <div class="mb-4">
+                <h3 class="font-bold border-bottom mb-2">Thông tin quân cờ:</h3>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div class="flex items-center">🦁 <b>Tướng</b>: Sư Tử</div>
+                    <div class="flex items-center">🐿️ <b>Sĩ</b>: Sóc</div>
+                    <div class="flex items-center">🐘 <b>Tượng</b>: Voi</div>
+                    <div class="flex items-center">🐴 <b>Mã</b>: Ngựa</div>
+                    <div class="flex items-center">🦖 <b>Pháo</b>: Khủng Long</div>
+                    <div class="flex items-center">🐻 <b>Xe</b>: Gấu</div>
+                    <div class="flex items-center">🐜 <b>Tốt</b>: Kiến</div>
+                </div>
+            </div>
+
+            <button onclick="resetGame()" class="w-full bg-red-500 text-white py-2 rounded font-bold hover:bg-red-600 transition">Bắt Đầu Lại</button>
+            
+            <div id="gameLog" class="log">
+                <div>Chào mừng bé đến với hội thao!</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const PIECES = {
+            KING: { name: 'Tướng', icon: '🦁', value: 1000 },
+            ADVISOR: { name: 'Sĩ', icon: '🐿️', value: 20 },
+            ELEPHANT: { name: 'Tượng', icon: '🐘', value: 20 },
+            HORSE: { name: 'Mã', icon: '🐴', value: 40 },
+            CANNON: { name: 'Pháo', icon: '🦖', value: 45 },
+            CHARIOT: { name: 'Xe', icon: '🐻', value: 90 },
+            SOLDIER: { name: 'Tốt', icon: '🐜', value: 10 }
+        };
+
+        let boardState = [];
+        let selectedCell = null;
+        let currentTurn = 'forest'; 
+        let validMoves = [];
+        let isGameOver = false;
+        let playWithAI = false;
+
+        function initBoard() {
+            isGameOver = false;
+            document.getElementById('winOverlay').style.display = 'none';
+            boardState = Array(10).fill(null).map(() => Array(9).fill(null));
+            setupSide('desert', 0, 2, 3);
+            setupSide('forest', 9, 7, 6);
+            renderBoard();
+        }
+
+        function setupSide(side, mainRow, cannonRow, soldierRow) {
+            const pieces = [PIECES.CHARIOT, PIECES.HORSE, PIECES.ELEPHANT, PIECES.ADVISOR, PIECES.KING, PIECES.ADVISOR, PIECES.ELEPHANT, PIECES.HORSE, PIECES.CHARIOT];
+            pieces.forEach((p, col) => { boardState[mainRow][col] = { ...p, side }; });
+            boardState[cannonRow][1] = { ...PIECES.CANNON, side };
+            boardState[cannonRow][7] = { ...PIECES.CANNON, side };
+            for (let i = 0; i < 9; i += 2) { boardState[soldierRow][i] = { ...PIECES.SOLDIER, side }; }
+        }
+
+        function findKing(side) {
+            for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const p = boardState[r][c];
+                    if (p && p.name === 'Tướng' && p.side === side) return {r, c};
+                }
+            }
+            return null;
+        }
+
+        function isUnderAttack(targetR, targetC, attackerSide) {
+            for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const p = boardState[r][c];
+                    if (p && p.side === attackerSide) {
+                        const moves = calculateValidMoves(r, c, true);
+                        if (moves.some(m => m.r === targetR && m.c === targetC)) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function toggleAI() {
+            playWithAI = document.getElementById('aiToggle').checked;
+            if (playWithAI && currentTurn === 'desert' && !isGameOver) {
+                setTimeout(makeAIMove, 500);
+            }
+        }
+
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            const forestKingPos = findKing('forest');
+            const desertKingPos = findKing('desert');
+            
+            const forestInCheck = forestKingPos && isUnderAttack(forestKingPos.r, forestKingPos.c, 'desert');
+            const desertInCheck = desertKingPos && isUnderAttack(desertKingPos.r, desertKingPos.c, 'forest');
+
+            for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    if (r === 4 || r === 5) cell.classList.add('river');
+                    else if (r < 5) cell.classList.add('desert');
+                    else cell.classList.add('forest');
+
+                    if (c >= 3 && c <= 5) {
+                        if (r <= 2) cell.classList.add('castle-desert');
+                        if (r >= 7) cell.classList.add('castle-forest');
+                    }
+
+                    const piece = boardState[r][c];
+                    if (piece) {
+                        const pieceEl = document.createElement('div');
+                        pieceEl.className = `piece side-${piece.side}`;
+                        if (selectedCell && selectedCell.r === r && selectedCell.c === c) pieceEl.classList.add('selected');
+                        if (piece.name === 'Tướng') {
+                            if (piece.side === 'forest' && forestInCheck) pieceEl.classList.add('in-check');
+                            if (piece.side === 'desert' && desertInCheck) pieceEl.classList.add('in-check');
+                        }
+                        pieceEl.innerHTML = `<span class="piece-icon">${piece.icon}</span><span class="piece-name">${piece.name}</span>`;
+                        cell.appendChild(pieceEl);
+                    }
+
+                    if (validMoves.some(m => m.r === r && m.c === c)) cell.classList.add('valid-move');
+                    cell.onclick = () => !isGameOver && (playWithAI && currentTurn === 'desert' ? null : handleCellClick(r, c));
+                    boardEl.appendChild(cell);
+                }
+            }
+        }
+
+        function handleCellClick(r, c) {
+            const piece = boardState[r][c];
+            if (piece && piece.side === currentTurn) {
+                selectedCell = { r, c };
+                validMoves = calculateValidMoves(r, c);
+                renderBoard();
+                return;
+            }
+
+            if (selectedCell) {
+                const move = validMoves.find(m => m.r === r && m.c === c);
+                if (move) {
+                    executeMove(selectedCell.r, selectedCell.c, r, c);
+                }
+                selectedCell = null;
+                validMoves = [];
+                renderBoard();
+            }
+        }
+
+        function executeMove(fromR, fromC, toR, toC) {
+            const movingPiece = boardState[fromR][fromC];
+            const targetPiece = boardState[toR][toC];
+            
+            if (targetPiece) {
+                log(`${movingPiece.icon} ăn ${targetPiece.icon}!`);
+                playSound('eat');
+            }
+
+            boardState[toR][toC] = movingPiece;
+            boardState[fromR][fromC] = null;
+            
+            currentTurn = currentTurn === 'forest' ? 'desert' : 'forest';
+            checkGameOver();
+            updateUI();
+            renderBoard();
+
+            if (!isGameOver && playWithAI && currentTurn === 'desert') {
+                setTimeout(makeAIMove, 1000);
+            }
+        }
+
+        // --- Robot AI Logic ---
+        function makeAIMove() {
+            if (isGameOver) return;
+            document.getElementById('thinking').style.display = 'block';
+
+            let bestMove = null;
+            let highestScore = -Infinity;
+            let allPotentialMoves = [];
+
+            // Duyệt toàn bộ quân cờ Robot (desert)
+            for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const p = boardState[r][c];
+                    if (p && p.side === 'desert') {
+                        const moves = calculateValidMoves(r, c);
+                        moves.forEach(m => {
+                            allPotentialMoves.push({ fromR: r, fromC: c, toR: m.r, toC: m.c });
+                        });
+                    }
+                }
+            }
+
+            if (allPotentialMoves.length === 0) {
+                document.getElementById('thinking').style.display = 'none';
+                return; // Chiếu bí
+            }
+
+            // Chấm điểm từng nước đi
+            allPotentialMoves.forEach(move => {
+                let score = 0;
+                const target = boardState[move.toR][move.toC];
+                const piece = boardState[move.fromR][move.fromC];
+
+                // Ưu tiên ăn quân
+                if (target) {
+                    score += target.value * 10;
+                }
+
+                // Ưu tiên bảo vệ vua hoặc chạy khỏi chỗ nguy hiểm
+                if (isUnderAttack(move.fromR, move.fromC, 'forest')) {
+                    score += piece.value;
+                }
+
+                // Cộng điểm ngẫu nhiên để robot bớt nhàm chán
+                score += Math.random() * 5;
+
+                if (score > highestScore) {
+                    highestScore = score;
+                    bestMove = move;
+                }
+            });
+
+            document.getElementById('thinking').style.display = 'none';
+            if (bestMove) {
+                executeMove(bestMove.fromR, bestMove.fromC, bestMove.toR, bestMove.toC);
+            }
+        }
+
+        function calculateValidMoves(r, c, ignoreCheckValidation = false) {
+            const piece = boardState[r][c];
+            const rawMoves = [];
+            if (!piece) return [];
+
+            const isForest = piece.side === 'forest';
+
+            switch (piece.name) {
+                case 'Tướng':
+                    const kingRange = isForest ? {r:[7,9], c:[3,5]} : {r:[0,2], c:[3,5]};
+                    [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dr, dc]) => {
+                        const nr = r + dr, nc = c + dc;
+                        if (nr >= kingRange.r[0] && nr <= kingRange.r[1] && nc >= kingRange.c[0] && nc <= kingRange.c[1]) {
+                            if (!boardState[nr][nc] || boardState[nr][nc].side !== piece.side) rawMoves.push({r:nr, c:nc});
+                        }
+                    });
+                    break;
+                case 'Sĩ':
+                    const advRange = isForest ? {r:[7,9], c:[3,5]} : {r:[0,2], c:[3,5]};
+                    [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([dr, dc]) => {
+                        const nr = r + dr, nc = c + dc;
+                        if (nr >= advRange.r[0] && nr <= advRange.r[1] && nc >= advRange.c[0] && nc <= advRange.c[1]) {
+                            if (!boardState[nr][nc] || boardState[nr][nc].side !== piece.side) rawMoves.push({r:nr, c:nc});
+                        }
+                    });
+                    break;
+                case 'Tượng':
+                    [[2,2],[2,-2],[-2,2],[-2,-2]].forEach(([dr, dc]) => {
+                        const nr = r + dr, nc = c + dc;
+                        const mr = r + dr/2, mc = c + dc/2;
+                        const crossRiver = isForest ? nr < 5 : nr > 4;
+                        if (nr >= 0 && nr < 10 && nc >= 0 && nc < 9 && !crossRiver) {
+                            if (!boardState[mr][mc]) {
+                                if (!boardState[nr][nc] || boardState[nr][nc].side !== piece.side) rawMoves.push({r:nr, c:nc});
+                            }
+                        }
+                    });
+                    break;
+                case 'Mã':
+                    [[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]].forEach(([dr, dc]) => {
+                        const nr = r + dr, nc = c + dc;
+                        const br = Math.abs(dr) === 2 ? r + dr/2 : r;
+                        const bc = Math.abs(dc) === 2 ? c + dc/2 : c;
+                        if (nr >= 0 && nr < 10 && nc >= 0 && nc < 9) {
+                            if (!boardState[br][bc]) {
+                                if (!boardState[nr][nc] || boardState[nr][nc].side !== piece.side) rawMoves.push({r:nr, c:nc});
+                            }
+                        }
+                    });
+                    break;
+                case 'Xe':
+                    [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dr, dc]) => {
+                        let nr = r + dr, nc = c + dc;
+                        while(nr >= 0 && nr < 10 && nc >= 0 && nc < 9) {
+                            if (!boardState[nr][nc]) rawMoves.push({r:nr, c:nc});
+                            else { if (boardState[nr][nc].side !== piece.side) rawMoves.push({r:nr, c:nc}); break; }
+                            nr += dr; nc += dc;
+                        }
+                    });
+                    break;
+                case 'Pháo':
+                    [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dr, dc]) => {
+                        let nr = r + dr, nc = c + dc;
+                        let foundPlatform = false;
+                        while(nr >= 0 && nr < 10 && nc >= 0 && nc < 9) {
+                            if (!foundPlatform) {
+                                if (!boardState[nr][nc]) rawMoves.push({r:nr, c:nc}); else foundPlatform = true;
+                            } else {
+                                if (boardState[nr][nc]) { if (boardState[nr][nc].side !== piece.side) rawMoves.push({r:nr, c:nc}); break; }
+                            }
+                            nr += dr; nc += dc;
+                        }
+                    });
+                    break;
+                case 'Tốt':
+                    const forward = isForest ? -1 : 1;
+                    if (r + forward >= 0 && r + forward < 10) {
+                        if (!boardState[r+forward][c] || boardState[r+forward][c].side !== piece.side) rawMoves.push({r: r+forward, c: c});
+                    }
+                    if (isForest ? r < 5 : r > 4) {
+                        [1, -1].forEach(dc => {
+                            if (c + dc >= 0 && c + dc < 9) {
+                                if (!boardState[r][c+dc] || boardState[r][c+dc].side !== piece.side) rawMoves.push({r: r, c: c+dc});
+                            }
+                        });
+                    }
+                    break;
+            }
+
+            if (ignoreCheckValidation) return rawMoves;
+
+            return rawMoves.filter(m => {
+                const temp = boardState[m.r][m.c];
+                boardState[m.r][m.c] = piece;
+                boardState[r][c] = null;
+                const k = findKing(piece.side);
+                const safe = k ? !isUnderAttack(k.r, k.c, piece.side === 'forest' ? 'desert' : 'forest') : true;
+                boardState[r][c] = piece;
+                boardState[m.r][m.c] = temp;
+                return safe;
+            });
+        }
+
+        function checkGameOver() {
+            let hasValidMove = false;
+            outer: for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const p = boardState[r][c];
+                    if (p && p.side === currentTurn) {
+                        if (calculateValidMoves(r, c).length > 0) { hasValidMove = true; break outer; }
+                    }
+                }
+            }
+
+            if (!hasValidMove) {
+                const winner = currentTurn === 'forest' ? 'SA MẠC 🌵' : 'RỪNG XANH 🦁';
+                isGameOver = true;
+                document.getElementById('winText').innerText = `CHIẾN THẮNG: ${winner}`;
+                document.getElementById('winOverlay').style.display = 'flex';
+                playSound('win');
+            }
+        }
+
+        function updateUI() {
+            const display = document.getElementById('turnDisplay');
+            if (currentTurn === 'forest') {
+                display.innerText = "Lượt của: PHE RỪNG XANH 🦁";
+                display.className = "turn-indicator turn-forest";
+            } else {
+                display.innerText = "Lượt của: PHE SA MẠC 🌵";
+                display.className = "turn-indicator turn-desert";
+            }
+        }
+
+        function log(msg) {
+            const logEl = document.getElementById('gameLog');
+            const entry = document.createElement('div');
+            entry.innerText = `> ${msg}`;
+            logEl.prepend(entry);
+        }
+
+        function playSound(type) {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain); gain.connect(ctx.destination);
+            if (type === 'eat') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(200, ctx.currentTime);
+                gain.gain.setValueAtTime(0.1, ctx.currentTime);
+            } else if (type === 'win') {
+                osc.type = 'triangle'; osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1046.50, ctx.currentTime + 0.5);
+                gain.gain.setValueAtTime(0.2, ctx.currentTime);
+            }
+            osc.start(); osc.stop(ctx.currentTime + 0.3);
+        }
+
+        function resetGame() {
+            currentTurn = 'forest';
+            selectedCell = null;
+            validMoves = [];
+            isGameOver = false;
+            document.getElementById('gameLog').innerHTML = '<div>Trò chơi mới bắt đầu!</div>';
+            document.getElementById('thinking').style.display = 'none';
+            initBoard();
+            updateUI();
+        }
+
+        window.onload = initBoard;
+    </script>
+</body>
+</html>
